@@ -25,6 +25,7 @@ const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.DB_NAME;
 const COLLECTION_NAME = process.env.COLLECTION_NAME;
 const GOOGLE_DRIVE_PARENT_FOLDER_ID = process.env.GOOGLE_DRIVE_PARENT_FOLDER_ID;
+const CRON_EXPRESSION = process.env.CRON_EXPRESSION || '0 4 * * 1'; // Default: Monday at 4:00 AM
 
 function getTimestamp() {
   const now = new Date();
@@ -196,10 +197,10 @@ async function main() {
 
 async function startCronScheduler() {
   console.log('🕐 Starting cron scheduler...');
-  console.log('📅 Backup will run every Monday at 4:00 AM');
+  console.log(`📅 Backup will run with cron expression: ${CRON_EXPRESSION}`);
   
-  // Schedule the backup to run every Monday at 4:00 AM
-  cron.schedule('0 4 * * 1', async () => {
+  // Schedule the backup using the environment variable
+  cron.schedule(CRON_EXPRESSION, async () => {
     console.log('⏰ Running scheduled backup...');
     try {
       await main();

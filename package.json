@@ -7,6 +7,11 @@
     "start": "node main.js",
     "start:gc": "node --expose-gc main.js",
     "backup": "node --expose-gc main.js --run-now",
+    "backup:stockear": "node --expose-gc main.js --env .env.stockear",
+    "backup:pokeCollection": "node --expose-gc main.js --env .env.pokeCollection",
+    "backup:nutritionApp": "node --expose-gc main.js --env .env.nutritionApp",
+    "backup:nutritionApi": "node --expose-gc main.js --env .env.nutritionApi",
+    "backup:fitnessApi": "node --expose-gc main.js --env .env.fitnessApi",
     "generate-token": "node generateToken.js"
   },
   "author": "",

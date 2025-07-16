@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node main.js",
-    "start:now": "node main.js --run-now",
+    "start:gc": "node --expose-gc main.js",
+    "backup": "node --expose-gc main.js --run-now",
     "generate-token": "node generateToken.js"
   },
   "author": "",

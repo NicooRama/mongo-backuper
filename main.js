@@ -72,26 +72,49 @@ async function exportCollectionToFile(collectionName, timestamp) {
   const db = client.db(DB_NAME);
   const collection = db.collection(collectionName);
 
-  const data = await collection.find({}).toArray();
   const fileName = `${collectionName}-backup-${timestamp}.json`;
   const filePath = path.join(__dirname, 'backups', DB_NAME, timestamp, fileName);
-
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+  
+  // Use streaming to write data directly to file without loading into memory
+  const writeStream = fs.createWriteStream(filePath);
+  writeStream.write('[\n');
+  
+  let isFirst = true;
+  const cursor = collection.find({}).batchSize(100); // Process in smaller batches
+  
+  for await (const doc of cursor) {
+    if (!isFirst) {
+      writeStream.write(',\n');
+    }
+    writeStream.write(JSON.stringify(doc, null, 2));
+    isFirst = false;
+  }
+  
+  writeStream.write('\n]');
+  writeStream.end();
+  
   await client.close();
-
   return filePath;
 }
 
 async function zipBackups(zipFilePath, files) {
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(zipFilePath);
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    const archive = archiver('zip', { 
+      zlib: { level: 6 } // Reduced compression level for better performance
+    });
+    
     output.on('close', () => resolve());
     archive.on('error', err => reject(err));
     archive.pipe(output);
+    
+    // Add files one by one to avoid memory buildup
     for (const file of files) {
-      archive.file(file, { name: path.basename(file) });
+      if (fs.existsSync(file)) {
+        archive.file(file, { name: path.basename(file) });
+      }
     }
+    
     archive.finalize();
   });
 }
@@ -122,6 +145,7 @@ async function main() {
     const timestamp = getTimestamp();
     console.log('📂 Creating subfolder in Drive...');
     const subfolderId = await createDriveSubfolder(auth, GOOGLE_DRIVE_PARENT_FOLDER_ID, timestamp);
+    
     let collectionNames;
     if (COLLECTION_NAME.toLowerCase() === 'all') {
       console.log('🔍 Getting all collections...');
@@ -129,22 +153,33 @@ async function main() {
     } else {
       collectionNames = COLLECTION_NAME.split(',').map(name => name.trim());
     }
+    
     console.log('📝 Collections to backup:', collectionNames.join(', '));
     console.log('📂 Creating backup directory...');
     fs.mkdirSync(path.join(__dirname, 'backups', DB_NAME, timestamp), { recursive: true });
-    console.log('📂 Creating backup files...');
+    
     const backupFiles = [];
+    
+    // Process collections one at a time to reduce memory usage
     for (const collectionName of collectionNames) {
       console.log(`📝 Exporting collection: ${collectionName}...`);
       const filePath = await exportCollectionToFile(collectionName, timestamp);
       backupFiles.push(filePath);
       console.log(`✔ Backup file created: ${filePath}`);
+      
+      // Force garbage collection if available
+      if (global.gc) {
+        global.gc();
+      }
     }
+    
     console.log('📂 Zipping backup files...');
     const zipFilePath = path.join(__dirname, 'backups', DB_NAME, `${timestamp}.zip`);
     await zipBackups(zipFilePath, backupFiles);
+    
     console.log('📂 Uploading backup to Google Drive...');
     await uploadToGoogleDrive(zipFilePath, auth, subfolderId);
+    
     console.log('📂 Deleting individual JSON files...');
     // Delete individual JSON files after zipping
     for (const file of backupFiles) {
@@ -152,6 +187,7 @@ async function main() {
         fs.unlinkSync(file);
       }
     }
+    
     console.log('✅ Backup completed successfully');
   } catch (err) {
     console.error('❌ Error:', err);
